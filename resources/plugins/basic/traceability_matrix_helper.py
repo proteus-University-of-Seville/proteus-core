@@ -98,8 +98,9 @@ class TraceabilityMatrixHelper(ProteusComponent):
         The selected object information is parsed in an specific XML format
         to make easier XSLT processing and improve readability.
 
-        The object information retrieved is the Id and Code. If
-        proteus code is not found, name is used instead.
+        The object information retrieved is the Id, the label (the Code, or
+        the name if proteus code is not found) and the name, which templates
+        can show e.g. as the tooltip of the label.
 
         The objects are grouped by class, in the order of the given classes
         (an object belongs to the first of them that it has), and sorted by
@@ -108,6 +109,7 @@ class TraceabilityMatrixHelper(ProteusComponent):
         The XML format is the following:
             <object id="1234">
                 <label>Object label</label>
+                <name>Object name</name>
             </object>
 
         :param context: The XSLT context (need to be present in the function signature)
@@ -125,19 +127,23 @@ class TraceabilityMatrixHelper(ProteusComponent):
         # Create ObjectMatrixInformation from objects and sort them by label
         objects_information: List[ObjectMatrixInformation] = []
         for obj in objects:
-            obj_label: str
+            name_prop = obj.get_property(PROTEUS_NAME)
+            obj_name: str = name_prop.value if name_prop is not None else ""
 
             # Try to get the proteus code, if not found, use the name
+            obj_label: str
             code_prop = obj.get_property(PROTEUS_CODE)
             if code_prop is not None:
                 code: ProteusCode = code_prop.value
                 obj_label = code.to_string()
             else:
-                obj_label = obj.get_property(PROTEUS_NAME).value
+                obj_label = obj_name
 
             # Create the object information item and add it to the list
             objects_information.append(
-                ObjectMatrixInformation(obj.id, obj_label, class_group(obj.classes, class_list))
+                ObjectMatrixInformation(
+                    obj.id, obj_label, obj_name, class_group(obj.classes, class_list)
+                )
             )
 
         # Sort the objects by the position of their class in the list of
@@ -227,12 +233,14 @@ class ObjectMatrixInformation:
     object information in a specific XML format to make easier XSLT
     processing.
 
-    The object information retrieved is the Id and matrix label.
+    The object information retrieved is the Id, the matrix label and the
+    name of the object.
     """
 
-    def __init__(self, id: ProteusID, label: str, group: int = 0):
+    def __init__(self, id: ProteusID, label: str, name: str = "", group: int = 0):
         self.id = id
         self.label = label
+        self.name = name
         # Position of the class of the object in the list of classes of the
         # matrix, which is the order in which the classes are shown
         self.group = group
@@ -244,4 +252,6 @@ class ObjectMatrixInformation:
         element = ET.Element("object", id=self.id)
         label = ET.SubElement(element, "label")
         label.text = self.label
+        name = ET.SubElement(element, "name")
+        name.text = self.name
         return element
