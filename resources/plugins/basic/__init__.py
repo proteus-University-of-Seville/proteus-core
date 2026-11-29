@@ -16,14 +16,14 @@
 # Possible solutions:
 # - Force view reload after opening the project.
 
-from basic.proteus_xslt_basics import generate_markdown, image_to_base64, current_document
+from basic.proteus_xslt_basics import generate_markdown, image_to_base64, current_document, is_valid_email
 from basic.proteus_xslt_basics import ProteusBasicMethods
 from basic.document_interactions import DocumentInteractions
 from basic.impact_analyzer import ImpactAnalyzer
 from basic.export.export_html import ExportHTML
 from basic.export.export_pdf import ExportPDF
 from basic.export.export_latex import ExportLaTeX, ExportPDFLaTeX
-from basic.proteus_xslt_latex import latex_escape, markdown_to_latex, latex_url
+from basic.proteus_xslt_latex import latex_escape, markdown_to_latex, latex_url, latex_email
 from basic.glossary_handler import GlossaryHandler
 from basic.traceability_matrix_helper import TraceabilityMatrixHelper
 
@@ -40,6 +40,7 @@ def register(register_xslt_function, register_qwebchannel_class, register_proteu
     register_xslt_function("generate_markdown", generate_markdown)
     register_xslt_function("image_to_base64", image_to_base64)
     register_xslt_function("current_document", current_document)
+    register_xslt_function("is_valid_email", is_valid_email)
 
     register_qwebchannel_class("proteusBasics", ProteusBasicMethods)
 
@@ -53,6 +54,7 @@ def register(register_xslt_function, register_qwebchannel_class, register_proteu
     register_xslt_function("latex_escape", latex_escape)
     register_xslt_function("markdown_to_latex", markdown_to_latex)
     register_xslt_function("latex_url", latex_url)
+    register_xslt_function("latex_email", latex_email)
 
     # Glossary
     register_xslt_function("glossary_highlight", GlossaryHandler.highlight_glossary_items)

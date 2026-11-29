@@ -338,3 +338,12 @@ def latex_url(context, url) -> str:
     """
     url = _xslt_argument_to_text(url).strip()
     return r"\href{%s}{\texttt{%s}}" % (escape_url(url), escape_latex(url))
+
+
+def latex_email(context, email) -> str:
+    """
+    XSLT function: mailto hyperlink to the given e-mail address whose text
+    is the address itself.
+    """
+    email = _xslt_argument_to_text(email).strip()
+    return r"\href{mailto:%s}{\texttt{%s}}" % (escape_url(email), escape_latex(email))

@@ -37,6 +37,7 @@ from basic.proteus_xslt_latex import (  # noqa: E402
     latex_escape,
     markdown_to_latex,
     latex_url,
+    latex_email,
 )
 
 
@@ -176,6 +177,16 @@ def test_latex_url():
     assert (
         latex_url(None, " https://a.org/a_b#c ")
         == r"\href{https://a.org/a_b\#c}{\texttt{https://a.org/a\_b\#c}}"
+    )
+
+
+def test_latex_email():
+    """
+    E-mail addresses are mailto hyperlinks whose text is the escaped address.
+    """
+    assert (
+        latex_email(None, " ana_lopez@us.es ")
+        == r"\href{mailto:ana_lopez@us.es}{\texttt{ana\_lopez@us.es}}"
     )
 
 

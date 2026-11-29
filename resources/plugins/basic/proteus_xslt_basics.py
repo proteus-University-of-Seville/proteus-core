@@ -5,6 +5,7 @@
 #              - generate_markdown: Generate markdown from a list of etree.Element
 #              - image_to_base64: Creates the base64 representation of an image.
 #              - current_document: Returns the current selected document.
+#              - is_valid_email: Checks the format of an e-mail address.
 #              ProteusBasicMethods class provides a method to access the current
 #              selected object in the current document from the QWebChannel.
 # Date: 03/01/2024
@@ -19,6 +20,7 @@
 from typing import List
 from pathlib import Path
 import logging
+import re
 
 # --------------------------------------------------------------------------
 # Third-party library imports
@@ -118,6 +120,33 @@ def current_document(context) -> str:
     """
     document_id = StateManager().get_current_document()
     return str(document_id)
+
+
+# --------------------------------------------------------------------------
+# Function    : is_valid_email
+# Description : Checks the format of an e-mail address.
+# Date        : 29/11/2026
+# Version     : 0.1
+# Author      : Amador Durán Toro
+# --------------------------------------------------------------------------
+
+# Pragmatic check, not RFC 5322: a local part and a domain with at least two
+# non-empty labels, separated by a single '@', without whitespace.
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+def is_valid_email(context, email) -> bool:
+    """
+    XSLT function: returns true if the given string (or node-set) is a
+    well-formed e-mail address, ignoring leading and trailing whitespace.
+    """
+    if isinstance(email, list):
+        email = "".join(
+            item if isinstance(item, str) else "".join(item.itertext())
+            for item in email
+        )
+    email = "" if email is None else str(email).strip()
+    return EMAIL_PATTERN.fullmatch(email) is not None
 
 
 # --------------------------------------------------------------------------
