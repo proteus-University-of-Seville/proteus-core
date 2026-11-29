@@ -208,3 +208,23 @@ def test_render_text_output(render_service: RenderService, example_xml: ET.Eleme
 # --------------------------------------------------------------------------
 # Unit tests
 # --------------------------------------------------------------------------
+
+
+# --------------------------------------------------------------------------
+# XSLT i18n functions
+# --------------------------------------------------------------------------
+
+
+def test_i18n_functions_newlines(monkeypatch):
+    """
+    i18n replaces newline characters in translations by spaces, while
+    i18n_multiline keeps them (e.g. two-line class labels).
+    """
+    from proteus.application.resources.translator import Translator
+    from proteus.services.render_service import i18n, i18n_multiline
+
+    monkeypatch.setitem(Translator()._translations, "test.two_lines", "Use\ncase {0}")
+
+    assert i18n(None, "test.two_lines", "x") == "Use case x"
+    assert i18n_multiline(None, "test.two_lines", "x") == "Use\ncase x"
+    assert i18n_multiline(None, "test.missing_key") == "!test.missing_key!"

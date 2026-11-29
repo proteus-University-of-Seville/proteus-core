@@ -104,6 +104,38 @@ def i18n(context, key, *args) -> str:
 
 
 # --------------------------------------------------------------------------
+# Function: i18n_multiline
+# Description: XSLT extension function to translate a key keeping its
+#              newline characters.
+# Date: 29/11/2026
+# Version: 1.0
+# Author: Amador Durán Toro
+# --------------------------------------------------------------------------
+def i18n_multiline(context, key, *args) -> str:
+    """
+    Same as i18n, but newline characters in the translation are kept instead
+    of being replaced by spaces. Class labels such as "Use\\ncase" break
+    there in the archetype buttons of the GUI; templates can break them at
+    the same place (e.g. with CSS white-space: pre).
+
+    Usage: <xsl:value-of select="proteus-utils:i18n_multiline('archetype.class.use-case')"/>
+
+    :param context: XSLT evaluation context (provided by lxml, unused).
+    :param key: Translation key.
+    :param args: Optional arguments to format the translation.
+
+    :return: Translation for the given key or '!key!' if not found.
+    """
+    text_key: str = xpath_string(key)
+    return translate(
+        text_key,
+        *[xpath_string(arg) for arg in args],
+        alternative_text=f"!{text_key}!",
+        allow_new_line_characters=True,
+    )
+
+
+# --------------------------------------------------------------------------
 # Class: RenderService
 # Description: Class for render service
 # Date: 29/06/2023
@@ -161,6 +193,7 @@ class RenderService:
 
         # Built-in XSLT functions (i.e. not provided by plugins)
         ns["i18n"] = i18n
+        ns["i18n_multiline"] = i18n_multiline
 
     # ----------------------------------------------------------------------
     # Method     : _load_templates
