@@ -148,6 +148,43 @@ export started. If the export fails, the dialog stays open with the text.
 
 * PDF from HTML: the bar follows the loading of the page (from 10% to 50%) and it is busy while
   `printToPdf` generates the PDF, which gives no progress. A message is added every 3 s.
+
+Header, footer and page numbers of the PDF from HTML (`export_pdf.py`):
+
+* A4 page with margins of 25 mm (top), 20 mm (bottom and sides), in millimetres
+  (`PAGE_MARGINS_MM`).
+* Header: project name on the left and document acronym and version (`ERS v1.0`; the document
+  name if it has no acronym) on the right. Footer: `<page> / <pages>` centred.
+* The cover (`#document_cover`) has no header or footer and the table of contents (`nav#toc`)
+  has no page number; the content is numbered from 1, and the total counts only content pages.
+* It uses CSS paged media: `@page` margin boxes and named pages (`page: proteus-cover`,
+  `proteus-toc`), which need Chromium 131 or later (Qt WebEngine 6.10 or later; older versions
+  ignore them). The style (`page_style`) is inserted at the beginning of `<head>`, in the
+  application JavaScript world, so a view can redefine it with its own `@page` rules. The page
+  break elements of the view after the cover and the table of contents are hidden: the named
+  pages already break there, and they would be left alone on blank pages.
+* Chromium ignores `counter-reset` and `counter-increment` of the page counter, so the numbers
+  are shifted with a counter style whose first value is the first content page (`system: fixed
+  <n>`). Before printing, `_measure_front_pages` hides everything except the cover and the
+  table of contents and prints the page in memory to count their pages, reading the `/Count`
+  of the page tree of the PDF (`count_pdf_pages`): `QPdfDocument` cannot be used there, since
+  loading a PDF while Qt WebEngine prints blocks the application (both use PDFium). The output
+  panel tells the user that the front pages are being measured and how many they are.
+* Chromium shrinks the whole document when printing if some element is wider than the page, as
+  happened with images in Markdown texts and long URLs: everything is printed smaller and,
+  since the measuring hides that element, the table of contents takes fewer pages than measured.
+  The page style prevents it (`overflow-wrap: anywhere` in the body, images limited to the page
+  width, `pre` blocks wrapped). Breaking words anywhere lets tables narrow their columns, so
+  header cells keep `overflow-wrap: normal` and the class pills and object codes of the cards,
+  which are kept in one line, get `min-width: max-content`: otherwise they shrink with their
+  column and their text overflows them. If some element is still too wide, the measuring script
+  (`front_pages_only_script`) detects it with the printable width of the page and adds an
+  invisible block as wide as the content to the table of contents (1 px high: empty boxes do
+  not count as overflow), so that the front pages are shrunk as in the full document, and the
+  user is warned that the PDF will be shrunk. The page has no viewport (it is not shown), so the
+  root element cannot be used to measure the available width: a probe element is used.
+* Not supported by Chromium: running headers with the current section (`string-set`). Left and
+  right pages (`@page :left`, `:right`) are supported but not used.
 * PDF from LaTeX: the panel shows the output of the engine (standard output and error, decoded
   by `LaTeXOutputDecoder`). The bar is busy in the first pass, since the total number of pages
   is not known yet; in the next ones it follows the pages written, which `LaTeXPageProgress`

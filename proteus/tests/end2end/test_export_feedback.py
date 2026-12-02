@@ -10,6 +10,9 @@ import sys
 
 import pytest
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtGui import QPageLayout, QPageSize
+from PyQt6.QtPdf import QPdfDocument
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineScript
 
 from proteus.application.export_strategy import ExportStrategy
 from proteus.application.resources.plugins import Plugins
@@ -151,7 +154,13 @@ class FakeWebEnginePage(QObject):
         self.loadProgress.emit(100)
         self.loadFinished.emit(True)
 
+    def runJavaScript(self, script, world_id, callback) -> None:
+        QTimer.singleShot(0, lambda: callback(None))
+
     def printToPdf(self, file_path, page_layout) -> None:
+        if callable(file_path):  # in memory: to measure the front pages
+            QTimer.singleShot(0, lambda: file_path(b""))
+            return
         with open(file_path, "wb") as pdf:
             pdf.write(b"%PDF-1.4\n" + b"0" * 4096)
         QTimer.singleShot(0, lambda: self.pdfPrintingFinished.emit(file_path, True))
@@ -200,7 +209,126 @@ def test_pdf_from_html_tells_its_stages_with_the_real_engine(app, qtbot, tmp_pat
     check_pdf_from_html_feedback(*export_to_pdf(app, qtbot, tmp_path, monkeypatch, "pdf"))
 
 
-@pytest.mark.skipif(shutil.which("xelatex") is None, reason="xelatex is not installed")
+@pytest.mark.skipif(
+    os.environ.get("CI") == "true",
+    reason="QtWebEngine crashes the process printing to PDF with the virtual display of the CI",
+)
+def test_pdf_from_html_has_header_and_page_numbers(app, qtbot, tmp_path, monkeypatch):
+    """
+    The PDF exported from HTML has a header (project name, document acronym
+    and version) and page numbers "<page> / <pages>" counted from the first
+    content page: the cover has neither, the table of contents has no page
+    number. The user is told that the front pages are measured.
+    """
+    _progresses, text, success, _panel, output = export_to_pdf(app, qtbot, tmp_path, monkeypatch, "pdf")
+    assert success
+    assert _("export_dialog.progress.pdf.measuring") in text
+
+    project_name, document_label = (
+        Plugins().get_export_strategies()["pdf"](app._controller)._header_texts()
+    )
+    document = QPdfDocument(None)
+    document.load(str(output))
+    texts = [document.getAllText(page).text() for page in range(document.pageCount())]
+
+    # Cover and table of contents
+    front = next(i for i, page_text in enumerate(texts) if f"1 / " in page_text)
+    assert front == 2, "The example document has a one-page cover and table of contents"
+    # The cover shows the project name in its body: "<acronym> v<version>" is only in the header
+    assert document_label not in texts[0], "The cover has no header"
+    assert project_name in texts[1] and document_label in texts[1], "The table of contents has the header"
+    assert " / " not in texts[0] + texts[1], "Cover and table of contents have no page number"
+
+    # Content
+    content_pages = len(texts) - front
+    assert content_pages > 1
+    for number, page_text in enumerate(texts[front:], start=1):
+        assert f"{number} / {content_pages}" in page_text, f"No page number in content page {number}"
+        assert project_name in page_text and document_label in page_text, f"No header in content page {number}"
+
+
+@pytest.mark.skipif(
+    os.environ.get("CI") == "true",
+    reason="QtWebEngine crashes the process printing to PDF with the virtual display of the CI",
+)
+def test_front_pages_measured_as_printed_with_wide_content(qtbot, tmp_path):
+    """
+    Chromium shrinks the whole document when printing if some element is
+    wider than the page, which also shrinks the table of contents: the
+    measuring of the front pages must reproduce it, so that the content is
+    numbered from 1 (the user is warned that the PDF is shrunk).
+    """
+    export_pdf = sys.modules[Plugins().get_export_strategies()["pdf"].__module__]
+    world = QWebEngineScript.ScriptWorldId.ApplicationWorld.value
+    layout = QPageLayout(
+        QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait,
+        export_pdf.PAGE_MARGINS_MM, QPageLayout.Unit.Millimeter,
+    )
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'></head><body style='font: 12pt sans-serif'>"
+        "<div><div id='document_cover'><h1>Cover</h1></div></div><div class='page-break'></div>"
+        "<nav id='toc'><h1>Contents</h1>" + "".join(f"<div>{i} Entry</div>" for i in range(70)) + "</nav>"
+        "<div class='page-break'></div>"
+        "<h1>Content</h1><div style='width: 1500px'>Too wide</div>"
+        + "".join(f"<p>{i} " + "text " * 80 + "</p>" for i in range(20))
+        + "</body></html>"
+    )
+    page = QWebEnginePage()
+
+    def run(script):
+        with qtbot.waitCallback(timeout=30000) as callback:
+            page.runJavaScript(script, world, callback)
+        return callback.args[0]
+
+    with qtbot.waitSignal(page.loadFinished, timeout=30000):
+        page.setHtml(html)
+
+    run(export_pdf.page_style_script(export_pdf.page_style("Project", "DOC v1", 0)))
+    has_front_pages, too_wide = run(export_pdf.front_pages_only_script(170))
+    with qtbot.waitCallback(timeout=60000) as printed:
+        page.printToPdf(printed, layout)
+    front_pages = export_pdf.count_pdf_pages(bytes(printed.args[0]))
+    run(export_pdf.RESTORE_PAGE_SCRIPT)
+    run(export_pdf.page_style_script(export_pdf.page_style("Project", "DOC v1", front_pages)))
+    output = tmp_path / "wide.pdf"
+    with qtbot.waitSignal(page.pdfPrintingFinished, timeout=60000):
+        page.printToPdf(str(output), layout)
+
+    document = QPdfDocument(None)
+    document.load(str(output))
+    texts = [document.getAllText(i).text() for i in range(document.pageCount())]
+    first_content_page = next(i for i, text in enumerate(texts) if "Content" in text and "Contents" not in text)
+
+    assert has_front_pages and too_wide
+    assert front_pages == first_content_page, f"Measured {front_pages} front pages, the content starts on page {first_content_page + 1}"
+    assert f"1 / {len(texts) - front_pages}" in texts[first_content_page]
+
+
+def test_count_pdf_pages():
+    """
+    The pages of the front pages are counted from the page tree of the PDF
+    printed by Chromium (/Type /Pages ... /Count n), or from its pages.
+    """
+    export_pdf = sys.modules[Plugins().get_export_strategies()["pdf"].__module__]
+
+    assert export_pdf.count_pdf_pages(b"<< /Type /Pages\n/Count 2\n/Kids [2 0 R 6 0 R] >>") == 2
+    assert export_pdf.count_pdf_pages(b"<< /Type /Page >> << /Type /Page >> << /Type /Page >>") == 3
+    assert export_pdf.count_pdf_pages(b"") == 0
+
+
+def test_page_style_css_strings():
+    """
+    The texts of the header are CSS strings: quotes and backslashes are
+    escaped and whitespace is collapsed.
+    """
+    export_pdf = sys.modules[Plugins().get_export_strategies()["pdf"].__module__]
+
+    assert export_pdf.css_string('Proyecto "X"\\ \n  v1') == '"Proyecto \\"X\\"\\\\ v1"'
+    css = export_pdf.page_style("Proyecto", "ERS v1.0", 2)
+    assert "system: fixed 3;" in css
+    assert '@top-left { content: "Proyecto";' in css and '@top-right { content: "ERS v1.0";' in css
+    # Class pills and object codes do not shrink with their column
+    assert "span.class_pill, span.object_code { min-width: max-content; }" in css
 def test_pdf_from_latex_progress_follows_the_pages(app, qtbot, tmp_path, monkeypatch):
     """
     In the first pass the total number of pages is not known: the bar is
