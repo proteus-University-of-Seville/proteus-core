@@ -49,7 +49,7 @@ cryptography==50.0.1
     #   secretstorage
 cyclopts==4.25.3
     # via fastmcp-slim
-dnspython==2.9.0
+dnspython==2.9.2
     # via email-validator
 docstring-parser==0.18.0
     # via cyclopts
@@ -94,7 +94,7 @@ jeepney==0.9.0 ; sys_platform == 'linux'
     # via
     #   keyring
     #   secretstorage
-joserfc==1.7.5
+joserfc==1.8.0
     # via
     #   authlib
     #   fastmcp-slim
@@ -135,7 +135,7 @@ mypy-extensions==1.1.0
     # via mypy
 openapi-pydantic==0.6.0
     # via fastmcp-slim
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.3
     # via
     #   fastmcp-slim
     #   mcp
